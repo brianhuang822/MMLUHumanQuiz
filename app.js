@@ -1,7 +1,7 @@
 import {
-  LENGTH, EXPERT, CROWD, MODES, ROSTER, FAMOUS, subjectName, modeName, pick, count, standings, verdict, era, interval,
+  LENGTH, EXPERT, CROWD, MODES, ROSTER, FAMOUS, subjectName, modeName, isMode, pick, count, standings, verdict, dissent, maths, era, interval,
   localDate, quizLink, readLink, shareText, newKaggleRows,
-} from './core.js';
+} from './core.js?v=2'; // same number as in index.html
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -9,15 +9,21 @@ const BASE = location.origin + location.pathname;
 const REPO = 'https://github.com/brianhuang822/MMLUHumanQuiz';
 const MONTH = new Intl.DateTimeFormat('en-CA', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const month = iso => MONTH.format(new Date(iso));
+const LONG_MONTH = new Intl.DateTimeFormat('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const rich = s => maths(esc(s));
 const pctText = n => `${Math.round(n * 10) / 10}%`;
 
+// Raise this whenever data/q/ is rebuilt. Quizzes saved against older questions are then dropped instead of misgraded.
+const DATA = 2;
+
 let index, scores, challenge;
-let quiz = null; // { mode, seed, day?, target?, questions, answers }
+let quiz = null; // { mode, seed, day?, target?, slot, questions, answers }
 
 /* ── saved progress (this browser only) ── */
 
 const KEY = 'mmlu-human-quiz';
-let saved = { current: null, daily: null, history: [] };
+// today: today's 20, part done. current: any other quiz, part done. daily: today's finished result.
+let saved = { today: null, current: null, daily: null, history: [] };
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
   if (s && Array.isArray(s.history)) saved = s;
@@ -35,7 +41,7 @@ async function json(path) {
 }
 const shards = new Map();
 function shard(name) {
-  if (!shards.has(name)) shards.set(name, json(`data/q/${name}.json`).catch(e => { shards.delete(name); throw e; }));
+  if (!shards.has(name)) shards.set(name, json(`data/q/${name}.json?v=${DATA}`).catch(e => { shards.delete(name); throw e; }));
   return shards.get(name);
 }
 async function loadQuestions(mode, seed) {
@@ -78,8 +84,12 @@ function show(id) {
 }
 
 function renderHome() {
-  const day = localDate(), done = saved.daily?.day === day ? saved.daily : null;
+  const day = localDate(), done = saved.daily?.day === day && saved.daily.v === DATA ? saved.daily : null;
   const main = $('startMain'), alt = $('startRandom'), note = $('homeNote');
+  if (saved.today && saved.today.day !== day) { // midnight passed mid-quiz
+    saved.current ??= saved.today;
+    saved.today = null;
+  }
   const daily = { mode: 'all', seed: `daily-${day}`, day };
   const random = () => ({ mode: 'all', seed: newSeed() });
   main.textContent = 'Start today’s 20';
@@ -92,11 +102,15 @@ function renderHome() {
     main.onclick = () => start({ ...daily, answers: done.answers });
     note.textContent = 'You’ve done today’s 20. A new set arrives at midnight.';
   }
-  const cur = saved.current;
-  if (cur && index && validSaved(cur)) {
-    main.textContent = `Resume at question ${cur.answers.length + 1}`;
-    main.onclick = () => start(cur);
-    note.textContent = `You have a quiz in progress: ${cur.day ? `the daily 20 for ${cur.day}` : modeName(cur.mode)}.`;
+  const { today, current } = saved;
+  if (partDone(today)) {
+    main.textContent = `Resume at question ${today.answers.length + 1}`;
+    main.onclick = () => start(today);
+    note.textContent = 'You’re partway through today’s 20.';
+  }
+  if (partDone(current)) {
+    alt.textContent = `Resume ${current.day ? `the ${current.day} quiz` : current.mode === 'all' ? 'random 20' : modeName(current.mode)}`;
+    alt.onclick = () => start(current);
   }
   if (challenge) {
     const what = challenge.day ? 'the daily 20' : modeName(challenge.mode);
@@ -117,13 +131,16 @@ function renderHome() {
   }
 }
 const newSeed = () => Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('').slice(0, 8);
-const validSaved = c => /^[A-D]{0,19}$/.test(c.answers) && (Object.hasOwn(MODES, c.mode) || index.subjects.some(s => s.id === c.mode));
+const isQuiz = q => Boolean(q && index && q.v === DATA && /^[A-D]{0,20}$/.test(q.answers) && isMode(index, q.mode));
+const partDone = q => isQuiz(q) && q.answers.length < LENGTH;
+// Kept in the browser's history entry too, so a refresh, or a phone dropping the tab, comes back to the same place.
+const snapshot = () => ({ v: DATA, mode: quiz.mode, seed: quiz.seed, day: quiz.day, target: quiz.target, answers: quiz.answers });
 
 async function start({ mode, seed, day, target, answers = '' }) {
   const buttons = document.querySelectorAll('button');
   buttons.forEach(b => { b.disabled = true; });
   try {
-    quiz = { mode, seed, day, target, answers, questions: await loadQuestions(mode, seed) };
+    quiz = { mode, seed, day, target, answers, slot: day === localDate() ? 'today' : 'current', questions: await loadQuestions(mode, seed) };
   } catch (e) {
     console.error(e);
     toast('The questions didn’t load. Check your connection and try again.');
@@ -132,8 +149,8 @@ async function start({ mode, seed, day, target, answers = '' }) {
     buttons.forEach(b => { b.disabled = false; });
   }
   challenge = null;
-  if (history.state?.playing) history.replaceState({ playing: true }, '', BASE);
-  else history.pushState({ playing: true }, '', BASE);
+  if (history.state?.quiz) history.replaceState({ quiz: snapshot() }, '', BASE);
+  else history.pushState({ quiz: snapshot() }, '', BASE);
   if (answers.length === LENGTH) return finish();
   show('quiz');
   renderQuestion();
@@ -142,10 +159,10 @@ async function start({ mode, seed, day, target, answers = '' }) {
 function renderQuestion() {
   const i = quiz.answers.length, q = quiz.questions[i];
   $('where').textContent = `Question ${i + 1} of ${LENGTH}: ${subjectName(q.s)}`;
-  $('question').textContent = q.text;
+  $('question').innerHTML = rich(q.text);
   $('question').classList.toggle('long', q.text.length > 320);
   $('options').innerHTML = q.options.map((o, k) =>
-    `<button data-letter="${'ABCD'[k]}"><span class="bubble">${'ABCD'[k]}</span><span>${esc(o)}</span><span class="mark"></span></button>`).join('');
+    `<button data-letter="${'ABCD'[k]}"><span class="bubble">${'ABCD'[k]}</span><span>${rich(o)}</span><span class="mark"></span></button>`).join('');
   $('feedback').innerHTML = '';
   drawProgress(i);
   scrollTo(0, 0);
@@ -163,6 +180,10 @@ function modelsOn(q) {
     return `<li><span>${esc(index.models[k].name)}</span>${a === q.key ? `<span class="ok">✓ ${a}</span>` : `<span class="no">✗ ${a === '-' ? 'no answer' : a}</span>`}</li>`;
   }).join('')}</ul>`;
 }
+function dissentNote(q) {
+  const d = dissent(q);
+  return d ? `<p class="small">${d.n} of the 20 strongest models picked ${d.letter} instead. Either they share a blind spot or the answer key is wrong.</p>` : '';
+}
 const gotIt = q => [...q.models].filter(a => a === q.key).length;
 
 function dispute(q) {
@@ -174,7 +195,8 @@ function answer(letter) {
   const i = quiz.answers.length, q = quiz.questions[i];
   if (i >= LENGTH || $('feedback').innerHTML) return;
   quiz.answers += letter;
-  saved.current = quiz.answers.length < LENGTH ? { mode: quiz.mode, seed: quiz.seed, day: quiz.day, target: quiz.target, answers: quiz.answers } : null;
+  saved[quiz.slot] = quiz.answers.length < LENGTH ? snapshot() : null;
+  history.replaceState({ quiz: snapshot() }, '');
   if (quiz.answers.length === LENGTH) record();
   save();
 
@@ -189,6 +211,7 @@ function answer(letter) {
   $('feedback').innerHTML = `<div class="fb">
     <p><strong>${right ? 'Correct.' : `Not quite, it’s ${q.key}.`}</strong> ${n} of ${all} AI models got this one.</p>
     ${modelsOn(q)}
+    ${dissentNote(q)}
     ${q.checked ? '' : '<p class="small">Reviewers haven’t checked this question’s answer key.</p>'}
     <div class="row"><button class="btn go" id="next">${quiz.answers.length < LENGTH ? 'Next question' : 'See who you beat'}</button>
     <a class="small" href="${esc(dispute(q))}" target="_blank" rel="noopener">Dispute this answer</a></div></div>`;
@@ -200,7 +223,7 @@ function answer(letter) {
 
 function record() {
   const score = count(quiz.answers, quiz.questions);
-  if (quiz.day === localDate()) saved.daily = { day: quiz.day, answers: quiz.answers, score };
+  if (quiz.day === localDate()) saved.daily = { v: DATA, day: quiz.day, answers: quiz.answers, score };
   const id = `${quiz.mode}/${quiz.seed}`; // a replay of the same 20 doesn't count twice
   if (!saved.history.some(h => h.id === id)) saved.history = [...saved.history, { id, score }].slice(-500);
 }
@@ -239,8 +262,9 @@ function finish() {
     </div></section>
 
     <section class="band tint"><div class="wrap">
-      <h2>${first ? `Your AI match: ${esc(first.name.replace(' (launch)', ''))}, ${first.date.slice(0, 4)}` : 'No AI has averaged this high yet'}</h2>
-      <p>${first ? `It’s the earliest model here to average ${pctText(pct)} or better on the full exam. It came out in ${month(first.date)}.` : `The best average on the full exam is ${pctText(top.score)}, by ${esc(top.name)}.`}
+      <h2>${!first ? 'No AI has averaged this high yet' : first === scores.rows[0] ? `Your AI match: ${esc(first.name)}, ${first.date.slice(0, 4)}` : `Ahead of every AI before ${LONG_MONTH.format(new Date(first.date))}`}</h2>
+      <p>${first ? `${esc(first.name.replace(' (launch)', ''))} was the first model here to average ${pctText(pct)} or better on the full exam.` : `The best average on the full exam is ${pctText(top.score)}, by ${esc(top.name)}.`}
+        ${pct < 60 ? `People with no special training averaged ${CROWD}%.` : ''}
         ${first && first !== top ? `Today’s best, ${esc(top.name)}, averages ${pctText(top.score)}: about ${Math.round(top.score / 100 * LENGTH)} of ${LENGTH}.` : ''}
         These averages include the broken questions this quiz leaves out, which costs models about 2 points.</p>
       <div class="chart" id="resultChart"></div>
@@ -272,13 +296,13 @@ function finish() {
 
 function review(q, i, a) {
   const right = a === q.key;
-  return `<details><summary><span class="${right ? 'ok' : 'no'}">${right ? '✓' : '✗'}</span><span>${i + 1}</span><span>${esc(q.text.replace(/^This question refers to the following information\.\s*/, '').slice(0, 160))}</span></summary>
+  return `<details><summary><span class="${right ? 'ok' : 'no'}">${right ? '✓' : '✗'}</span><span>${i + 1}</span><span>${rich(q.text.replace(/^This question refers to the following information\.\s*/, '').slice(0, 160))}</span></summary>
     <div class="body"><p class="small">${esc(subjectName(q.s))}. ${gotIt(q)} of ${index.models.length} AI models got it.</p>
-    ${q.text.length > 160 ? `<p class="full">${esc(q.text)}</p>` : ''}
+    ${q.text.length > 160 ? `<p class="full">${rich(q.text)}</p>` : ''}
     <ol>${q.options.map((o, k) => {
       const l = 'ABCD'[k];
-      return `<li>${l}. ${esc(o)}${l === q.key ? ' <span class="ok">✓ right answer</span>' : l === a ? ' <span class="no">✗ your pick</span>' : ''}</li>`;
-    }).join('')}</ol>${modelsOn(q)}
+      return `<li>${l}. ${rich(o)}${l === q.key ? ' <span class="ok">✓ right answer</span>' : l === a ? ' <span class="no">✗ your pick</span>' : ''}</li>`;
+    }).join('')}</ol>${modelsOn(q)}${dissentNote(q)}
     <a class="small" href="${esc(dispute(q))}" target="_blank" rel="noopener">Dispute this answer</a></div></details>`;
 }
 
@@ -362,13 +386,13 @@ function chart(el, rows, you) {
     const x = t => L + (w - L - R) * (t - t0) / (t1 - t0), y = s => T + (h - T - B) * (100 - s) / 80;
     const guide = (s, label, { strong, right, dx = 6, below } = {}) => `<path d="M${L} ${y(s)}H${w - R}" stroke="var(${strong ? '--ink' : '--soft'})" stroke-width="${strong ? 2.5 : 1.5}" stroke-dasharray="${strong ? 'none' : '6 4'}"/><text class="name" text-anchor="${right ? 'end' : 'start'}" x="${right ? w - R - 6 : L + dx}" y="${y(s) + (below ? 16 : -6)}">${label}</text>`;
     let s = [20, 40, 60, 80, 100].map(v => `<path d="M${L} ${y(v)}H${w - R}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('');
-    for (let yr = 2020; Date.UTC(yr) <= t1; yr++) s += `<text x="${x(Date.UTC(yr))}" y="${h - 8}" text-anchor="middle">${yr}</text>`;
+    for (let yr = 2020; Date.UTC(yr) <= t1; yr += w < 420 ? 2 : 1) s += `<text x="${x(Date.UTC(yr))}" y="${h - 8}" text-anchor="middle">${yr}</text>`;
     points = rows.map(r => ({ r, x: x(new Date(r.date)), y: y(r.score) }));
     // Labels sit where the plot is empty: top left for high lines, bottom right for low ones.
     s += guide(CROWD, `Crowd workers ${CROWD}%`, { right: true, below: !(you < CROWD) });
-    s += guide(EXPERT, `Human experts, estimated ${EXPERT}%`, { dx: Math.abs(you - EXPERT) < 6 ? 84 : 6 });
+    s += guide(EXPERT, `${w < 420 ? 'Experts, est.' : 'Human experts, estimated'} ${EXPERT}%`, { dx: Math.abs(you - EXPERT) < 6 ? 84 : 6 });
     s += points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="5" fill="var(${SOURCES[p.r.src][1]})" stroke="var(--tint)" stroke-width="1.5"/>`).join('');
-    s += points.filter(p => LABELS[p.r.name] && (w > 600 || p.r.name !== 'GPT-5')).map(p => {
+    s += points.filter(p => LABELS[p.r.name] && (w > 820 || p.r.name !== 'GPT-5')).map(p => {
       const a = LABELS[p.r.name], up = a === 'middle' || p.r.name === 'Gemini 4 Argon';
       return `<text class="name" text-anchor="${a}" x="${p.x + (up ? 0 : -9)}" y="${p.y + (up ? -10 : 4)}">${esc(p.r.name.replace(' (launch)', ''))}</text>`;
     }).join('');
@@ -383,7 +407,7 @@ function chart(el, rows, you) {
     if (!hit) return;
     const { r, x, y } = near[1];
     halo.setAttribute('cx', x); halo.setAttribute('cy', y);
-    tip.innerHTML = `<b>${esc(r.name)}</b><br>${pctText(r.score)}, ${month(r.date)}<br>${SOURCES[r.src][0]}`;
+    tip.innerHTML = `<b>${esc(r.name)}</b><br>${pctText(r.score)}, ${r.tested ? 'tested ' : ''}${month(r.date)}<br>${SOURCES[r.src][0]}`;
     tip.style.left = `${Math.max(0, Math.min(x - tip.offsetWidth / 2, box.width - tip.offsetWidth))}px`;
     tip.style.top = `${svg.offsetTop + (y > 90 ? y - tip.offsetHeight - 14 : y + 14)}px`;
   };
@@ -399,7 +423,7 @@ function renderScores() {
   $('scoresNote').textContent = `${above} of these ${scores.rows.length} models beat the ${EXPERT}% estimated for human experts, starting with ${passed.name} in ${month(passed.date)}. Each source tests a little differently, so gaps of a few points between colours don’t mean much.`;
   chart($('homeChart'), scores.rows);
   $('scoreTable').innerHTML = `<thead><tr><th>Model</th><th>Released</th><th>Source</th><th class="n">Score</th></tr></thead><tbody>${[...scores.rows].sort((a, b) => b.score - a.score).map(r =>
-    `<tr><td>${esc(r.name)}${r.org ? `<br><span class="small">${esc(r.org)}</span>` : ''}</td><td>${month(r.date)}</td><td>${r.url ? `<a href="${esc(r.url)}">Paper</a>` : SOURCES[r.src][0]}</td><td class="n">${pctText(r.score)}</td></tr>`).join('')}</tbody>`;
+    `<tr><td>${esc(r.name)}${r.org ? `<br><span class="small">${esc(r.org)}</span>` : ''}</td><td>${r.tested ? 'Tested ' : ''}${month(r.date)}</td><td>${r.url ? `<a href="${esc(r.url)}">Paper</a>` : SOURCES[r.src][0]}</td><td class="n">${pctText(r.score)}</td></tr>`).join('')}</tbody>`;
 }
 
 // Picks up models Kaggle tested after data/scores.json was built. If Kaggle is down or changes, the saved scores stand.
@@ -428,21 +452,23 @@ addEventListener('keydown', e => {
 });
 addEventListener('popstate', () => {
   if ($('share').open) $('share').close();
+  if (isQuiz(history.state?.quiz)) return start(history.state.quiz);
   renderHome();
   show('home');
 });
 
 $('heroArt').innerHTML = sheet({ name: 'Your answers', answers: 'BDA' }) + PENCIL;
-$('modes').innerHTML = Object.entries(MODES).slice(1).map(([id, [name]]) => `<button class="btn plain" data-mode="${id}">${name}</button>`).join('');
+$('modes').innerHTML = Object.entries(MODES).map(([id, [name]]) => `<button class="btn plain" data-mode="${id}">${name}</button>`).join('');
 $('modes').onclick = e => { const b = e.target.closest('button'); if (b && index) start({ mode: b.dataset.mode, seed: newSeed() }); };
 $('subjectForm').onsubmit = e => { e.preventDefault(); if (index) start({ mode: $('subject').value, seed: newSeed() }); };
 renderHome();
 try {
-  [index, scores] = await Promise.all([json('data/index.json'), json('data/scores.json')]);
+  [index, scores] = await Promise.all([json(`data/index.json?v=${DATA}`), json('data/scores.json')]);
   challenge = readLink(location.search, index);
   $('subject').innerHTML = index.subjects.map(s => [subjectName(s.id), s.id]).sort((a, b) => a[0].localeCompare(b[0])).map(([n, id]) => `<option value="${id}">${esc(n)}</option>`).join('');
   renderHome();
   renderScores();
+  if (isQuiz(history.state?.quiz)) start(history.state.quiz);
   refreshScores();
 } catch (e) {
   console.error(e);

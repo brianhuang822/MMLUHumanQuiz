@@ -91,20 +91,48 @@ export function standings(models, questions) {
     .sort((a, b) => b.got - a.got || b.score - a.score);
 }
 
-// The strongest well-known model (by its overall MMLU score) that this result beats, or failing that ties.
+// The strongest well-known model (by its overall MMLU score) that this result beats, failing that any model it beats, or ties.
 export function verdict(mine, table) {
   const known = table.filter(m => ROSTER.includes(m.id)).sort((a, b) => b.score - a.score);
   if (table.every(m => mine > m.got)) return { kind: 'all', rival: known[0], total: table.length };
-  const beaten = known.find(m => mine > m.got);
+  const beaten = known.find(m => mine > m.got) ?? [...table].sort((a, b) => b.score - a.score).find(m => mine > m.got);
   if (beaten) return { kind: 'beat', rival: beaten };
   const tied = known.find(m => mine === m.got);
   if (tied) return { kind: 'tie', rival: tied };
   return { kind: 'lost', rival: known.at(-1) };
 }
 
+// Where at least 15 of the 20 strongest models agree on an answer the key calls wrong: { letter, n }, or null.
+// index.json lists models strongest first, so theirs are the first 20 letters.
+export function dissent(q) {
+  const top = [...q.models.slice(0, 20)];
+  for (const letter of 'ABCD') {
+    const n = top.filter(a => a === letter).length;
+    if (letter !== q.key && n >= 15) return { letter, n };
+  }
+  return null;
+}
+
+// Turns plain-text maths such as x^2, 10^-3, Z_7 and x_(n+1) into superscripts and subscripts.
+// Takes HTML that is already escaped. Fill-in blanks and names like coin_counter stay as they are.
+const GROUP = String.raw`\(((?:[^()]|\([^()]*\))*)\)|\{([^{}]*)\}`;
+const SUP = new RegExp(String.raw`(\S)\^(?:${GROUP}|(th\b|[-+−–]?\d+|[-+−–]?[A-Za-z](?![A-Za-z]{2})|[-+*]))`, 'g');
+const SUB = new RegExp(String.raw`([A-Za-z0-9])_(?:${GROUP})`, 'g');
+const INDEXED = /(^|[^A-Za-z_])((?:[A-Za-zα-ω]_(?:\d+|sp\b|eq\b|max\b|[A-Za-z](?![A-Za-z]{2})))+)/g;
+export function maths(html) {
+  const sup = s => s.replace(SUP, (_, base, a, b, c) => `${base}<sup>${sup(a ?? b ?? c)}</sup>`);
+  return sup(html)
+    .replace(/\bsqrt(?=\()/g, '√')
+    .replace(SUB, (_, base, a, b) => `${base}<sub>${a ?? b}</sub>`)
+    .replace(/\b(log|lim)_(\d+|[a-z])/g, '$1<sub>$2</sub>')
+    .replace(/([A-Z])_(\d+)/g, '$1<sub>$2</sub>') // CO_2
+    .replace(INDEXED, (_, before, run) => before + run.replace(/([A-Za-zα-ω])_(\d+|sp|eq|max|[A-Za-z])/g, '$1<sub>$2</sub>'));
+}
+
 // The first model, by release date, whose published average reached this percentage.
+// Rows added live are left out: Kaggle gives their test date, not their release date.
 export function era(rows, pct) {
-  return [...rows].sort((a, b) => a.date.localeCompare(b.date)).find(r => r.score >= pct) ?? null;
+  return [...rows].sort((a, b) => a.date.localeCompare(b.date)).find(r => !r.tested && r.score >= pct) ?? null;
 }
 
 // 95% Wilson interval, in percent.
@@ -156,6 +184,6 @@ export function newKaggleRows(json, scores) {
     const id = r?.modelVersionSlug, name = r?.modelVersionName || id, date = String(res?.evaluationDate).slice(0, 10);
     if (typeof id !== 'string' || typeof name !== 'string' || have.has(id)) return [];
     if (!(score > 25 && score <= 100) || !/^20\d\d-\d\d-\d\d$/.test(date)) return [];
-    return [{ id, name: name.slice(0, 40), org: '', date, score: Math.round(score * 10) / 10, src: 'kaggle' }];
+    return [{ id, name: name.slice(0, 40), org: '', date, score: Math.round(score * 10) / 10, src: 'kaggle', tested: true }];
   });
 }

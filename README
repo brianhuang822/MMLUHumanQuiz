@@ -12,7 +12,7 @@ It is a static site with no build step. GitHub Pages serves the repo as is.
 - `app.js` has the page itself, and `style.css` the look.
 - `data/q/` has the questions with the right answer and every model's answer, 50 to a file.
 - `data/scores.json` has the full-exam averages for the chart. The page also asks Kaggle for models added since.
-- `tools/build_data.py` rebuilds `data/`. Its comments list which model runs are left out and why.
+- `tools/build_data.py` rebuilds `data/`. Its comments list which model runs and which wrong answer keys are left out, and why.
 
 ## Run and test
 
@@ -25,7 +25,9 @@ It is a static site with no build step. GitHub Pages serves the repo as is.
     python3 tools/build_data.py --cache /tmp/mmlu-cache --scores   # scores only
     python3 tools/build_data.py --cache /tmp/mmlu-cache            # questions too
 
-Rebuilding the questions can change which 20 an existing challenge link points to. Refreshing only the scores is always safe.
+Rebuilding the questions can change which 20 an existing challenge link points to, so raise `DATA` in `app.js` when you do. Refreshing only the scores is always safe.
+
+When you change `core.js`, `app.js` or `style.css`, raise the `?v=` numbers in `index.html` and at the top of `app.js`, so browsers don't mix old and new files.
 
 ## Sources
 
