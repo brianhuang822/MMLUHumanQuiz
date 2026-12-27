@@ -22,11 +22,12 @@ test('every subject is present and full, including the ones that used to load bl
 test('every question is complete, clean and answered by every model', () => {
   for (const [id, qs] of Object.entries(all)) for (const q of qs) {
     assert.equal(q.length, 7, id);
+    assert.equal(new Set(q.slice(1, 5)).size, 4, `${id}: two identical options`);
     assert.ok(q.slice(0, 5).every(t => typeof t === 'string' && t.trim()), `${id}: ${q[0]}`);
     assert.match(q[5], /^[A-D]$/);
     assert.match(q[6], /^[A-D-]+$/);
     assert.equal(q[6].length, index.models.length);
-    assert.doesNotMatch(q.slice(0, 5).join(' '), /\\[a-zA-Z]|\ufffd|\x00/, `${id}: ${q[0]}`);
+    assert.doesNotMatch(q.slice(0, 5).join(' '), /\\[a-zA-Z]|[\ufffd\x00\x80-\x9f]/, `${id}: ${q[0]}`);
   }
 });
 
@@ -79,7 +80,32 @@ test('the headline names the strongest model beaten', () => {
   assert.deepEqual([c.verdict(16, t).kind, c.verdict(16, t).rival.name], ['beat', 'm1']);
   assert.deepEqual([c.verdict(10, t).kind, c.verdict(10, t).rival.name], ['tie', 'm3']);
   assert.equal(c.verdict(3, t).kind, 'lost');
+  const weak = [...t, { id: 'other', name: 'weak', score: 30, got: 4 }]; // beating a lesser-known model still counts
+  assert.deepEqual([c.verdict(5, weak).kind, c.verdict(5, weak).rival.name], ['beat', 'weak']);
   for (const id of [...c.ROSTER, ...c.FAMOUS]) assert.ok(index.models.some(m => m.id === id), id);
+});
+
+test('maths is typeset, and blanks and code are left alone', () => {
+  for (const [from, to] of [
+    ['x^5 + 3x^3', 'x<sup>5</sup> + 3x<sup>3</sup>'], ['10^-34', '10<sup>-34</sup>'], ['s^−2', 's<sup>−2</sup>'], ['a^nb^n', 'a<sup>n</sup>b<sup>n</sup>'],
+    ['e^(-x)', 'e<sup>-x</sup>'], ['10^(10^(10))', '10<sup>10<sup>10</sup></sup>'], ['50^th', '50<sup>th</sup>'], ['Z_5[x]', 'Z<sub>5</sub>[x]'],
+    ['N_1N_2', 'N<sub>1</sub>N<sub>2</sub>'], ['x_(n+1)', 'x<sub>n+1</sub>'], ['231_{10}', '231<sub>10</sub>'], ['s_nt_n', 's<sub>n</sub>t<sub>n</sub>'],
+    ['log_10 5', 'log<sub>10</sub> 5'], ['K_sp', 'K<sub>sp</sub>'], ['CO_2', 'CO<sub>2</sub>'], ['sqrt(2)', '√(2)'],
+    ...['heads_counter', 'coin_f1ip', 'A _____ is', 'a__________', 'her_, ', 'a ^ b', 'Ad hominem_ priori_', '&#60;b&#62;'].map(s => [s, s]),
+  ]) assert.equal(c.maths(from), to);
+});
+
+test('dissent is flagged only when 15 of the 20 strongest models agree against the key', () => {
+  const q = (top, rest = 'A'.repeat(57)) => c.dissent({ key: 'A', models: top.padEnd(20, 'D') + rest });
+  assert.deepEqual(q('C'.repeat(15)), { letter: 'C', n: 15 });
+  assert.equal(q('C'.repeat(14)), null);
+  assert.equal(q('A'.repeat(20), 'C'.repeat(57)), null);
+  assert.ok(index.models.every((m, i) => !i || index.models[i - 1].score >= m.score), 'models must be listed strongest first');
+});
+
+test('the numbers written into the page match the data', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), n = x => x.toLocaleString('en-CA');
+  for (const s of [`${index.flawed} questions`, `${index.wrong} more`, `${n(index.subjects.reduce((t, s) => t + s.v, 0))} questions`, `${index.models.length} models`]) assert.ok(html.includes(s), s);
 });
 
 test('era, interval and share text', () => {
@@ -98,5 +124,6 @@ test('scores cover old and new models, and live rows are checked before use', ()
   const live = (slug, value, date = '2027-01-05T00:00:00Z') => ({ modelVersionSlug: slug, modelVersionName: 'New', taskResults: [{ result: { numericResult: { value }, evaluationDate: date } }] });
   const add = rows => c.newKaggleRows({ rows }, scores).map(r => r.id);
   assert.deepEqual(add([live('new-1', 0.96), live('gpt-5-2025-08-07', 0.9), live(scores.skip[0], 0.67), live('bad', 9), live('bad2', 0.9, 'x'), {}, null]), ['new-1']);
+  assert.equal(c.era(c.newKaggleRows({ rows: [live('new-1', 0.96)] }, { ...scores, rows: [] }), 90), null); // a test date is not a release date
   assert.deepEqual(c.newKaggleRows({ error: 1 }, scores), []);
 });

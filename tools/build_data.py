@@ -26,6 +26,23 @@ SKIP_HELM = {
 # Kaggle's run of this one scores 22 points below its own non-thinking sibling: almost certainly cut-off output.
 SKIP_KAGGLE = {'qwen3-235b-a22b-thinking-2507'}
 
+# Wrong answer keys that MMLU-Redux passed or never saw. Found by reading every checked question where at least 18 of the
+# 20 strongest HELM models agree on another answer. Most of those keys are defensible, so only clear errors are listed.
+WRONG_KEY = {
+    ('anatomy', 'Gastrulation is the process of'): 'forms mesoderm, not ectomesenchyme',
+    ('business_ethics', 'The ________ perspective on sustainability resulted from growth'): 'contrasted with the environmental view, so cannot be it',
+    ('computer_security', 'The sub key length at each round of DES'): '48 bits, not 56',
+    ('high_school_computer_science', 'An algorithm will be used to identify the maximum value'): 'starting from the first value always works',
+    ('high_school_macroeconomics', 'Which of the following are harmed by unexpectedly high rates of inflation'): 'savers, not workers with cost-of-living raises',
+    ('high_school_psychology', 'Lucille suffered a stroke last week and cannot recognize'): 'face blindness is not cerebellar',
+    ('jurisprudence', 'Kelsen’s theory of law is called pure theory'): 'pure means separated from ethics, sociology and history',
+    ('moral_disputes', 'According to Singer, the principle of equality requires'): 'equal consideration, not differential treatment',
+    ('moral_disputes', 'Critics of speech codes adopted in the 1980s'): 'freedom of speech, not of the press',
+    ('professional_law', 'A woman duly executed a will under which she devised her farm to her nephew'): 'ademption defeats the nephew, so the niece takes',
+    ('world_religions', 'Which is one of the most fundamental themes of Japanese culture'): 'kami, not an eternal merciful God',
+    ('world_religions', 'What is the meaning ofsamyak jnana'): 'correct knowledge, not intuition',
+}
+
 # Averages for models that predate both leaderboards.
 H = 'https://github.com/hendrycks/test'
 G4 = 'https://arxiv.org/abs/2303.08774'
@@ -163,7 +180,16 @@ def delatex(t):
     return re.sub(r'  +', ' ', t).replace('\x00', '$')
 
 
+def unscramble(t):
+    """Repairs punctuation that was decoded with the wrong character set before MMLU was published."""
+    t = t.replace('\x89ÛÏ', '“').replace('\x89Û\x9d', '”').replace('Â§', '§').replace('\x80¢', '•').replace('&…', '…')
+    t = re.sub(r' ?\x80([\x93\x94])( ?)', lambda m: ('–' if m[1] == '\x93' else '—').join([m[2]] * 2), t)
+    t = re.sub(r' ?\x80\x98(?=s\b)', '’', t).replace('\x80\x98', '‘').replace('\x80\x99', '’').replace('\x80\x83', ' ')
+    return re.sub(r'\x85\.*', '…', t).replace('"\x9d', '"')
+
+
 def clean(t):
+    t = unscramble(t)
     t = t.replace('Ã©', 'é').replace('Ã§', 'e').replace('&epsiv;', 'ε').replace('<p>', '⟨p⟩')
     t = delatex(t.replace('\r\n', '\n').strip())
     return t and re.sub(r'\n{3,}', '\n\n', t).strip()
@@ -232,6 +258,7 @@ def build_questions(cache):
     index, tally = [], collections.Counter()
     for s in sorted(subjects):
         labels, seen, ok, rest = redux(cache, s), set(), [], []
+        wrong = {start for subject, start in WRONG_KEY if subject == s}
         for i in subjects[s]:
             q, opts = i['input']['text'], [r['output']['text'] for r in i['references']]
             k = norm(q, *opts)
@@ -244,12 +271,20 @@ def build_questions(cache):
             if label not in (None, 'ok'):
                 tally['flawed'] += 1
                 continue
+            if len(set(opts)) < 4:
+                tally['two identical options'] += 1
+                continue
+            if hit := {w for w in wrong if q.strip().startswith(w)}:
+                wrong -= hit
+                tally['wrong key'] += 1
+                continue
             text = [clean(t) for t in [q, *opts]]
             if not all(text):
                 tally['unreadable maths'] += 1
                 continue
             ans = 'ABCD'[[bool(r['tags']) for r in i['references']].index(True)]
             (ok if label == 'ok' else rest).append([*text, ans, ''.join(preds[s, m][i['id']] for m in models)])
+        assert not wrong, wrong
         qs = ok + rest  # checked questions first, so index < v means "checked by MMLU-Redux"
         for n in range(0, len(qs), SHARD):
             write(f'q/{s}-{n // SHARD}.json', qs[n:n + SHARD])
@@ -258,7 +293,7 @@ def build_questions(cache):
         tally['kept'] += len(qs)
         tally['kept, checked'] += len(ok)
     write('index.json', {
-        'shard': SHARD, 'official': tally['official'], 'flawed': tally['flawed'],
+        'shard': SHARD, 'official': tally['official'], 'flawed': tally['flawed'], 'wrong': tally['wrong key'],
         'models': [{'id': m, 'name': NAMES.get(m) or tidy(meta[m]['display_name']),
                     'org': {'Qwen': 'Alibaba', 'Allen Institute for AI': 'Allen AI'}.get(o := meta[m]['creator_organization'], o),
                     'date': DATES.get(m) or meta[m]['release_date'], 'score': round(100 * sum(acc[m]) / 57, 1)} for m in models],
