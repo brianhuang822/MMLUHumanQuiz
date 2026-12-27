@@ -1,7 +1,41 @@
-Loaded dataset of MMLU and put it into a page to let the laypeople to test their skill against the dataset
+# MMLU Human Quiz
 
-Code was mostly generated using GPT-4, was an experience to see how it did.
+20 real questions from MMLU, the exam used to grade AI, scored against what 77 AI models answered on the same questions.
 
-GPT-4 did a pretty good job minus a few bugs here and there which needed human intervention, but otherwise it let me make this site in 1 hour instead of 5 hours
+Play it: https://brianhuang822.github.io/MMLUHumanQuiz/
 
-Go to https://brianhuang822.github.io/MMLUHumanQuiz/ for static website
+## How it works
+
+It is a static site with no build step. GitHub Pages serves the repo as is.
+
+- `core.js` has the quiz logic: picking questions, scoring, "you beat model X", challenge links.
+- `app.js` has the page itself, and `style.css` the look.
+- `data/q/` has the questions with the right answer and every model's answer, 50 to a file.
+- `data/scores.json` has the full-exam averages for the chart. The page also asks Kaggle for models added since.
+- `tools/build_data.py` rebuilds `data/`. Its comments list which model runs are left out and why.
+
+## Run and test
+
+    python3 -m http.server 8000      # then open http://localhost:8000
+    node --test tools/test.mjs       # Node 22 or later
+
+## Refresh the data
+
+    pip install pyarrow
+    python3 tools/build_data.py --cache /tmp/mmlu-cache --scores   # scores only
+    python3 tools/build_data.py --cache /tmp/mmlu-cache            # questions too
+
+Rebuilding the questions can change which 20 an existing challenge link points to. Refreshing only the scores is always safe.
+
+The CSV files in this folder are the original question set. The site no longer reads them: they are missing the first question of every subject.
+
+## Sources
+
+- Questions: MMLU, Hendrycks et al. (MIT), https://github.com/hendrycks/test
+- Model answers: Stanford HELM, https://crfm.stanford.edu/helm/mmlu/latest/
+- Newer averages: Kaggle Open Benchmarks, https://www.kaggle.com/benchmarks/open-benchmarks/mmlu
+- Broken-question labels: MMLU-Redux 2.0 (CC BY 4.0), https://huggingface.co/datasets/edinburgh-dawg/mmlu-redux-2.0
+- Release dates: Epoch AI (CC BY 4.0), https://epoch.ai/benchmarks
+- Early scores: the original papers, linked per model in `data/scores.json`
+
+The first version was mostly written by GPT-4 in about an hour.

@@ -1,678 +1,129 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MMLU Human Quiz — Are You Smarter Than AI?</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <style>
-        *, *::before, *::after {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        :root {
-            --primary: #6366f1;
-            --primary-dark: #4f46e5;
-            --primary-light: #e0e7ff;
-            --success: #22c55e;
-            --success-light: #dcfce7;
-            --error: #ef4444;
-            --error-light: #fee2e2;
-            --text: #0f172a;
-            --text-muted: #64748b;
-            --bg: #f1f5f9;
-            --card: #ffffff;
-            --border: #e2e8f0;
-            --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.06);
-            --shadow-lg: 0 10px 25px rgba(0,0,0,0.1);
-            --radius: 14px;
-            --radius-sm: 10px;
-        }
-
-        html {
-            -webkit-text-size-adjust: 100%;
-        }
-
-        body {
-            font-family: 'Inter', 'Arial', sans-serif;
-            background: var(--bg);
-            color: var(--text);
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            line-height: 1.6;
-        }
-
-        /* ── Header ── */
-        header {
-            background: linear-gradient(135deg, #4338ca 0%, #7c3aed 100%);
-            color: white;
-            text-align: center;
-            padding: 1.5rem 1rem 1.75rem;
-        }
-
-        header h1 {
-            font-size: clamp(1.2rem, 4.5vw, 1.7rem);
-            font-weight: 800;
-            letter-spacing: -0.025em;
-        }
-
-        header p {
-            font-size: clamp(0.8rem, 2.5vw, 0.9rem);
-            opacity: 0.8;
-            margin-top: 0.35rem;
-        }
-
-        /* ── Main ── */
-        main {
-            flex: 1;
-            padding: 1.25rem 1rem 2rem;
-            max-width: 680px;
-            width: 100%;
-            margin: 0 auto;
-        }
-
-        /* ── Start Screen ── */
-        #startContainer {
-            display: flex;
-            flex-direction: column;
-            gap: 1.25rem;
-            margin-top: 0.25rem;
-        }
-
-        .intro-card {
-            background: var(--card);
-            border-radius: var(--radius);
-            padding: 1.1rem 1.25rem;
-            box-shadow: var(--shadow);
-            font-size: 0.875rem;
-            color: var(--text-muted);
-            line-height: 1.75;
-        }
-
-        .section-label {
-            font-size: 0.7rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.07em;
-            color: var(--text-muted);
-            margin-bottom: 0.6rem;
-        }
-
-        .subject-row {
-            display: flex;
-            gap: 0.6rem;
-        }
-
-        #subjectSelect {
-            flex: 1;
-            min-width: 0;
-            padding: 0.75rem 2.25rem 0.75rem 0.9rem;
-            font-size: 0.95rem;
-            font-family: inherit;
-            border: 2px solid var(--border);
-            border-radius: var(--radius-sm);
-            background: var(--card);
-            color: var(--text);
-            cursor: pointer;
-            -webkit-appearance: none;
-            appearance: none;
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-            background-repeat: no-repeat;
-            background-position: right 0.7rem center;
-            transition: border-color 0.2s, box-shadow 0.2s;
-        }
-
-        #subjectSelect:focus {
-            outline: none;
-            border-color: var(--primary);
-            box-shadow: 0 0 0 3px var(--primary-light);
-        }
-
-        .btn-start-topic {
-            padding: 0.75rem 1.1rem;
-            background: var(--primary);
-            color: white;
-            border: none;
-            border-radius: var(--radius-sm);
-            font-family: inherit;
-            font-size: 0.9rem;
-            font-weight: 600;
-            cursor: pointer;
-            white-space: nowrap;
-            transition: background 0.2s, transform 0.1s;
-        }
-
-        .btn-start-topic:hover { background: var(--primary-dark); }
-        .btn-start-topic:active { transform: scale(0.97); }
-
-        .quiz-modes {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 0.65rem;
-        }
-
-        .mode-card {
-            background: var(--card);
-            border: 2px solid var(--border);
-            border-radius: var(--radius);
-            padding: 0.9rem 1rem;
-            cursor: pointer;
-            transition: border-color 0.2s, box-shadow 0.2s, transform 0.1s;
-            text-align: left;
-            font-family: inherit;
-        }
-
-        .mode-card:hover {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 3px var(--primary-light);
-        }
-
-        .mode-card:active { transform: scale(0.98); }
-
-        .mode-card:focus {
-            outline: none;
-            border-color: var(--primary);
-            box-shadow: 0 0 0 3px var(--primary-light);
-        }
-
-        .mode-title {
-            font-size: 0.9rem;
-            font-weight: 700;
-            color: var(--text);
-            margin-bottom: 0.2rem;
-        }
-
-        .mode-desc {
-            font-size: 0.75rem;
-            color: var(--text-muted);
-            line-height: 1.4;
-        }
-
-        /* ── Quiz Container ── */
-        #quizContainer {
-            display: none;
-            flex-direction: column;
-            gap: 0.85rem;
-        }
-
-        /* ── Progress ── */
-        .progress-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 0.78rem;
-            color: var(--text-muted);
-            font-weight: 600;
-        }
-
-        .progress-bar-track {
-            background: var(--border);
-            border-radius: 999px;
-            height: 5px;
-            overflow: hidden;
-        }
-
-        .progress-bar-fill {
-            height: 100%;
-            background: linear-gradient(90deg, var(--primary), #7c3aed);
-            border-radius: 999px;
-            transition: width 0.5s cubic-bezier(0.4,0,0.2,1);
-            width: 0%;
-        }
-
-        /* ── Question Card ── */
-        .question-card {
-            background: var(--card);
-            border-radius: var(--radius);
-            padding: 1.25rem 1.25rem 1.1rem;
-            box-shadow: var(--shadow);
-        }
-
-        #question {
-            font-size: clamp(0.95rem, 2.8vw, 1.05rem);
-            font-weight: 500;
-            line-height: 1.7;
-            color: var(--text);
-        }
-
-        /* ── Options ── */
-        #options {
-            display: flex;
-            flex-direction: column;
-            gap: 0.5rem;
-        }
-
-        #options button {
-            width: 100%;
-            text-align: left;
-            padding: 0.8rem 0.9rem;
-            font-size: clamp(0.85rem, 2.2vw, 0.92rem);
-            font-family: inherit;
-            font-weight: 400;
-            background: var(--card);
-            border: 2px solid var(--border);
-            border-radius: var(--radius-sm);
-            cursor: pointer;
-            transition: border-color 0.15s, background 0.15s, transform 0.1s;
-            color: var(--text);
-            line-height: 1.5;
-            display: flex;
-            align-items: flex-start;
-            gap: 0.65rem;
-            min-height: 48px;
-        }
-
-        #options button:hover:not(:disabled) {
-            border-color: var(--primary);
-            background: var(--primary-light);
-            transform: translateX(2px);
-        }
-
-        #options button:active:not(:disabled) {
-            transform: scale(0.99);
-        }
-
-        #options button:disabled {
-            cursor: default;
-            transform: none;
-        }
-
-        .option-letter {
-            flex-shrink: 0;
-            width: 1.55rem;
-            height: 1.55rem;
-            border-radius: 50%;
-            background: var(--bg);
-            border: 2px solid var(--border);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.7rem;
-            font-weight: 700;
-            color: var(--text-muted);
-            transition: background 0.15s, border-color 0.15s, color 0.15s;
-            margin-top: 1px;
-        }
-
-        #options button:hover:not(:disabled) .option-letter {
-            background: var(--primary);
-            border-color: var(--primary);
-            color: white;
-        }
-
-        #options button.correct {
-            background: var(--success-light);
-            border-color: var(--success);
-        }
-
-        #options button.correct .option-letter {
-            background: var(--success);
-            border-color: var(--success);
-            color: white;
-        }
-
-        #options button.incorrect {
-            background: var(--error-light);
-            border-color: var(--error);
-        }
-
-        #options button.incorrect .option-letter {
-            background: var(--error);
-            border-color: var(--error);
-            color: white;
-        }
-
-        /* ── Feedback ── */
-        .feedback-card {
-            background: var(--card);
-            border-radius: var(--radius-sm);
-            padding: 0.9rem 1.1rem;
-            box-shadow: var(--shadow);
-            font-size: 0.875rem;
-            display: none;
-            border-left: 4px solid var(--border);
-        }
-
-        .feedback-card.correct { border-left-color: var(--success); }
-        .feedback-card.incorrect { border-left-color: var(--error); }
-
-        .feedback-result {
-            font-size: 0.95rem;
-            font-weight: 700;
-            margin-bottom: 0.3rem;
-        }
-
-        .feedback-result.correct { color: var(--success); }
-        .feedback-result.incorrect { color: var(--error); }
-
-        .feedback-detail {
-            color: var(--text-muted);
-            line-height: 1.65;
-            font-size: 0.85rem;
-        }
-
-        /* ── Stats ── */
-        #stats {
-            background: var(--card);
-            border-radius: var(--radius-sm);
-            padding: 0.9rem 1rem;
-            box-shadow: var(--shadow);
-        }
-
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 0.5rem;
-        }
-
-        .stat-item {
-            text-align: center;
-        }
-
-        .stat-value {
-            font-size: 1.35rem;
-            font-weight: 800;
-            color: var(--primary);
-            line-height: 1.1;
-        }
-
-        .stat-label {
-            font-size: 0.63rem;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
-            margin-top: 0.15rem;
-        }
-
-        /* ── Action Buttons ── */
-        .action-row {
-            display: flex;
-            gap: 0.6rem;
-        }
-
-        .btn {
-            padding: 0.75rem 1.1rem;
-            font-size: 0.9rem;
-            font-family: inherit;
-            font-weight: 600;
-            border-radius: var(--radius-sm);
-            border: none;
-            cursor: pointer;
-            transition: background 0.2s, transform 0.1s;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-            min-height: 44px;
-        }
-
-        .btn:active { transform: scale(0.97); }
-
-        .btn-primary {
-            background: var(--primary);
-            color: white;
-            flex: 1;
-        }
-
-        .btn-primary:hover { background: var(--primary-dark); }
-
-        .btn-secondary {
-            background: var(--card);
-            color: var(--text-muted);
-            border: 2px solid var(--border);
-        }
-
-        .btn-secondary:hover {
-            background: var(--bg);
-            color: var(--text);
-        }
-
-        #nextBtn { display: none; }
-
-        /* ── End Screen ── */
-        .end-screen {
-            text-align: center;
-            padding: 2.5rem 1rem;
-            background: var(--card);
-            border-radius: var(--radius);
-            box-shadow: var(--shadow-lg);
-        }
-
-        .end-screen h2 {
-            font-size: 1.3rem;
-            font-weight: 700;
-            color: var(--text-muted);
-            margin-bottom: 0.75rem;
-        }
-
-        .final-score {
-            font-size: clamp(3.5rem, 12vw, 5rem);
-            font-weight: 800;
-            color: var(--primary);
-            line-height: 1;
-            letter-spacing: -0.03em;
-        }
-
-        .final-sub {
-            color: var(--text-muted);
-            margin-top: 0.5rem;
-            font-size: 0.95rem;
-        }
-
-        .restart-btn {
-            margin-top: 1.75rem;
-            padding: 0.85rem 2.25rem;
-            background: var(--primary);
-            color: white;
-            border: none;
-            border-radius: var(--radius-sm);
-            font-size: 1rem;
-            font-weight: 700;
-            font-family: inherit;
-            cursor: pointer;
-            transition: background 0.2s, transform 0.1s;
-        }
-
-        .restart-btn:hover { background: var(--primary-dark); }
-        .restart-btn:active { transform: scale(0.97); }
-
-        /* ── Footer ── */
-        footer {
-            background: var(--card);
-            border-top: 1px solid var(--border);
-            padding: 1rem;
-            text-align: center;
-            font-size: 0.75rem;
-            color: var(--text-muted);
-        }
-
-        footer h3 {
-            font-size: 0.7rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
-            margin-bottom: 0.6rem;
-        }
-
-        .benchmarks {
-            display: flex;
-            justify-content: center;
-            gap: 2rem;
-            flex-wrap: wrap;
-            margin-bottom: 0.75rem;
-        }
-
-        .benchmark-item {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 0.1rem;
-        }
-
-        .benchmark-score {
-            font-size: 1.1rem;
-            font-weight: 800;
-            color: var(--text);
-        }
-
-        .benchmark-name {
-            font-size: 0.65rem;
-            color: var(--text-muted);
-        }
-
-        footer a {
-            color: var(--primary);
-            text-decoration: none;
-        }
-
-        footer a:hover { text-decoration: underline; }
-
-        /* ── Animations ── */
-        @keyframes fadeSlideIn {
-            from { opacity: 0; transform: translateY(6px); }
-            to   { opacity: 1; transform: translateY(0); }
-        }
-
-        .question-card {
-            animation: fadeSlideIn 0.22s ease;
-        }
-
-        .feedback-card[style*="block"] {
-            animation: fadeSlideIn 0.2s ease;
-        }
-
-        /* ── Responsive ── */
-        @media (max-width: 480px) {
-            .quiz-modes {
-                grid-template-columns: 1fr 1fr;
-            }
-
-            .subject-row {
-                flex-direction: column;
-            }
-
-            .btn-start-topic {
-                width: 100%;
-            }
-
-            .stats-grid {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 0.75rem;
-            }
-
-            .action-row {
-                flex-direction: column;
-            }
-
-            #nextBtn { width: 100%; justify-content: center; }
-        }
-
-        @media (min-width: 640px) {
-            main { padding: 1.75rem 1.5rem 2.5rem; }
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MMLU Human Quiz: are you smarter than AI?</title>
+<meta name="description" content="20 real questions from the exam used to grade AI. GPT-4o, Claude, Gemini and 74 other models already answered the same ones. See who you beat.">
+<meta property="og:title" content="Are you smarter than AI?">
+<meta property="og:description" content="20 real questions from the exam used to grade AI. See which models you beat on the same questions.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://brianhuang822.github.io/MMLUHumanQuiz/">
+<meta property="og:image" content="https://brianhuang822.github.io/MMLUHumanQuiz/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1746c7">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231746c7'/%3E%3Cellipse cx='16' cy='16' rx='11' ry='8.5' fill='%23ffd02e'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
+<noscript><p class="note">This quiz needs JavaScript.</p></noscript>
 
-<header>
-    <h1>Are You Smarter Than Generative AI?</h1>
-    <p>Test yourself on the MMLU benchmark used to evaluate ChatGPT, Gemini &amp; more</p>
-</header>
-
-<main>
-
-    <!-- ── Start Screen ── -->
-    <div id="startContainer">
-        <div class="intro-card">
-            As of 2025, frontier AI models like GPT-4.1 and Gemini score above 90% on MMLU, surpassing human-expert performance.
-            Pick a topic and see how <em>you</em> stack up — or copy any question into your favourite AI to watch it solve it.
+<main id="home">
+  <section class="band hero">
+    <div class="wrap split">
+      <div>
+        <h1>Are you smarter than AI?</h1>
+        <p class="lede" id="lede">20 real questions from the exam used to grade AI. GPT-4o, Claude, Gemini and 74 other models already answered the same ones. See who you beat.</p>
+        <div class="row">
+          <button class="btn go" id="startMain" disabled>Start today’s 20</button>
+          <button class="btn ghost" id="startRandom" disabled>Random 20</button>
         </div>
-
-        <div>
-            <p class="section-label">Select a specific topic</p>
-            <div class="subject-row">
-                <select id="subjectSelect"></select>
-                <button class="btn-start-topic" onclick="startQuiz(0)">Start Quiz</button>
-            </div>
-        </div>
-
-        <div>
-            <p class="section-label">Or choose a broader mode</p>
-            <div class="quiz-modes">
-                <button class="mode-card" onclick="startQuiz(1)">
-                    <div class="mode-title">Everything</div>
-                    <div class="mode-desc">All 57 subjects shuffled together</div>
-                </button>
-                <button class="mode-card" onclick="startQuiz(2)">
-                    <div class="mode-title">Advanced</div>
-                    <div class="mode-desc">No elementary or high school</div>
-                </button>
-                <button class="mode-card" onclick="startQuiz(3)">
-                    <div class="mode-title">Expert</div>
-                    <div class="mode-desc">Professional &amp; graduate level only</div>
-                </button>
-            </div>
-        </div>
+        <p class="small" id="homeNote">Everyone gets the same 20 today. No sign-up, about 10 minutes.</p>
+      </div>
+      <div class="art" id="heroArt" aria-hidden="true"></div>
     </div>
+  </section>
 
-    <!-- ── Quiz Screen ── -->
-    <div id="quizContainer">
-        <div class="progress-header">
-            <span id="progressText">Question 1</span>
-            <span id="progressFraction">0 / 0</span>
-        </div>
-        <div class="progress-bar-track">
-            <div class="progress-bar-fill" id="progressBar"></div>
-        </div>
-
-        <div class="question-card">
-            <div id="question"></div>
-        </div>
-
-        <div id="options"></div>
-
-        <div class="feedback-card" id="answerDisplay"></div>
-
-        <div id="stats"></div>
-
-        <div class="action-row">
-            <button class="btn btn-primary" id="nextBtn" onclick="nextQuestion()">Next Question &rarr;</button>
-            <button class="btn btn-secondary" onclick="copyLastQuestion()" title="Copy question to clipboard">Copy</button>
-        </div>
+  <section class="band">
+    <div class="wrap">
+      <h2>Pick your subject</h2>
+      <div class="chips" id="modes"></div>
+      <form class="row pick" id="subjectForm">
+        <label for="subject">Or one of 57 subjects</label>
+        <select id="subject"></select>
+        <button class="btn plain">Start</button>
+      </form>
+      <p class="small" id="record" hidden></p>
     </div>
+  </section>
 
-    <!-- Hidden data store -->
-    <div id="copyData" style="display:none;"></div>
-    <div id="lastQuestionDisplay" style="display:none;"></div>
+  <section class="band tint" id="scores">
+    <div class="wrap">
+      <h2>AI went from near guessing to expert level in five years</h2>
+      <p>Each dot is one model’s average on the full exam, by release date. <span id="scoresNote"></span></p>
+      <div class="chart" id="homeChart"></div>
+      <details class="more">
+        <summary>See every score as a table</summary>
+        <div class="scroll"><table id="scoreTable"></table></div>
+      </details>
+    </div>
+  </section>
 
+  <section class="band">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <dl class="facts">
+        <dt>The questions</dt>
+        <dd>They come from MMLU, a 57-subject multiple-choice exam that AI labs have used since 2020. It has known mistakes, so 369 questions that expert reviewers flagged as broken are gone. Mixed quizzes use only the 5,299 questions reviewers checked and passed.</dd>
+        <dt>The AI answers</dt>
+        <dd>Stanford’s HELM project published what 77 models, released June 2023 to December 2024, answered to every question. You’re compared on your exact 20. The models had to answer right away with one letter, with no working shown.</dd>
+        <dt>Newer models</dt>
+        <dd>We couldn’t find question-by-question answers published for models from 2025 on. For those, you see their average on the full exam, as measured by Kaggle.</dd>
+        <dt>The human baseline</dt>
+        <dd>The exam’s authors estimated that experts would score 89.8%, partly by educated guess. Crowd workers with no special training scored 34.5%. Guessing gets 25%.</dd>
+        <dt>What 20 questions can tell you</dt>
+        <dd>Not much on their own: 16 out of 20 fits a true score anywhere from about 58% to 92%. Play more rounds and your running score narrows that down.</dd>
+      </dl>
+    </div>
+  </section>
 </main>
 
-<footer>
-    <h3>Latest MMLU Benchmark Scores</h3>
-    <div class="benchmarks">
-        <div class="benchmark-item">
-            <span class="benchmark-score">91.4%</span>
-            <span class="benchmark-name">GPT-5</span>
-        </div>
-        <div class="benchmark-item">
-            <span class="benchmark-score">90.2%</span>
-            <span class="benchmark-name">GPT-4.1</span>
-        </div>
-        <div class="benchmark-item">
-            <span class="benchmark-score">88.7%</span>
-            <span class="benchmark-name">GPT-4o</span>
-        </div>
-        <div class="benchmark-item">
-            <span class="benchmark-score">85.0%</span>
-            <span class="benchmark-name">Claude 3.7 Sonnet</span>
-        </div>
+<main id="quiz" hidden>
+  <div class="wrap quiz">
+    <div class="work">
+      <div class="top">
+        <span id="where"></span>
+        <button class="link" id="quit">Leave quiz</button>
+      </div>
+      <div class="strip" id="strip" aria-hidden="true"></div>
+      <h1 class="q" id="question" tabindex="-1"></h1>
+      <div class="options" id="options"></div>
+      <div id="feedback" aria-live="polite"></div>
+      <div class="row under">
+        <button class="link" id="copyQuestion">Copy question</button>
+        <span class="small keys">Keys: A to D to answer, Enter for next</span>
+      </div>
     </div>
-    <div>Source: <a href="https://paperswithcode.com/sota/multi-task-language-understanding-on-mmlu" target="_blank">paperswithcode.com</a></div>
+    <aside class="side" id="side"></aside>
+  </div>
+</main>
+
+<main id="results" hidden></main>
+
+<dialog id="share" aria-labelledby="shareTitle">
+  <h2 id="shareTitle">Share your result</h2>
+  <img id="shareImage" alt="">
+  <div class="row">
+    <button class="btn go" id="shareNative">Share</button>
+    <button class="btn plain" id="shareCopy">Copy text</button>
+    <a class="btn plain" id="shareSave" download="mmlu-human-quiz.png">Save image</a>
+    <button class="btn plain" id="shareClose">Close</button>
+  </div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<footer class="band foot">
+  <div class="wrap">
+    <p>Sources: <a href="https://github.com/hendrycks/test">MMLU</a> (Hendrycks et al., MIT), <a href="https://crfm.stanford.edu/helm/mmlu/latest/">Stanford HELM</a>, <a href="https://www.kaggle.com/benchmarks/open-benchmarks/mmlu">Kaggle Open Benchmarks</a>, <a href="https://huggingface.co/datasets/edinburgh-dawg/mmlu-redux-2.0">MMLU-Redux 2.0</a> (CC BY 4.0) and <a href="https://epoch.ai/benchmarks">Epoch AI</a> (CC BY 4.0) for release dates. Early scores come from the original papers.</p>
+    <p><a href="https://github.com/brianhuang822/MMLUHumanQuiz">Code on GitHub</a></p>
+  </div>
 </footer>
 
-<script src="quiz.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
