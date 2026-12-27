@@ -27,8 +27,6 @@ It is a static site with no build step. GitHub Pages serves the repo as is.
 
 Rebuilding the questions can change which 20 an existing challenge link points to. Refreshing only the scores is always safe.
 
-The CSV files in this folder are the original question set. The site no longer reads them: they are missing the first question of every subject.
-
 ## Sources
 
 - Questions: MMLU, Hendrycks et al. (MIT), https://github.com/hendrycks/test
