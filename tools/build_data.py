@@ -256,12 +256,14 @@ def write(path, obj):
 
 
 def explanations():
-    """data/why/ holds one [Haiku 5.5's answer, explanation] row per question, plus a 1 if the answer key looks wrong.
-    They were written once, by AI, and can't be downloaded again, so a rebuild carries them over by question text."""
+    """data/why/ holds one [Haiku 5.5's answer, explanation] row per question. A third item means a stronger AI wrote the
+    explanation: 1, or the right letter where MMLU's own key was wrong. They were written once and can't be downloaded
+    again, so a rebuild carries them over by subject and question text."""
     out = {}
     for f in glob.glob(os.path.join(ROOT, 'data', 'why', '*.json')):
         with open(f, encoding='utf-8') as why, open(f.replace(os.sep + 'why' + os.sep, os.sep + 'q' + os.sep), encoding='utf-8') as q:
-            out |= {norm(*r[:5]): w for r, w in zip(json.load(q), json.load(why), strict=True)}
+            s = os.path.basename(f).rsplit('-', 1)[0]
+            out |= {(s, norm(*r[:5])): w for r, w in zip(json.load(q), json.load(why), strict=True)}
     return out
 
 
@@ -309,16 +311,21 @@ def build_questions(cache):
             (ok if label == 'ok' else rest).append([*text, ans, ''.join(preds[s, m][i['id']] for m in models)])
         assert not wrong, wrong
         qs = ok + rest  # checked questions first, so index < v means "checked by MMLU-Redux"
+        whys = [why.get((s, norm(*r[:5])), ['', '']) for r in qs]
+        for r, w in zip(qs, whys):
+            if w[2:] not in ([], [1]):
+                r[5] = w[2]
+                tally['key corrected'] += 1
         for n in range(0, len(qs), SHARD):
             write(f'q/{s}-{n // SHARD}.json', qs[n:n + SHARD])
-            write(f'why/{s}-{n // SHARD}.json', [why.get(norm(*r[:5]), ['', '']) for r in qs[n:n + SHARD]])
-        tally['no explanation'] += sum(norm(*r[:5]) not in why for r in qs)
+            write(f'why/{s}-{n // SHARD}.json', whys[n:n + SHARD])
+        tally['no explanation'] += sum(not w[1] for w in whys)
         level = next((l for l in ('high_school', 'college', 'professional') if s.startswith(l)), '')
         index.append({'id': s, 'group': GROUP[s], 'level': 'high_school' if s.startswith('elementary') else level, 'n': len(qs), 'v': len(ok)})
         tally['kept'] += len(qs)
         tally['kept, checked'] += len(ok)
     write('index.json', {
-        'shard': SHARD, 'official': tally['official'], 'flawed': tally['flawed'], 'wrong': tally['wrong key'],
+        'shard': SHARD, 'official': tally['official'], 'flawed': tally['flawed'], 'wrong': tally['wrong key'], 'fixed': tally['key corrected'],
         'models': [{'id': m, 'name': NAMES.get(m) or tidy(meta[m]['display_name']),
                     'org': {'Qwen': 'Alibaba', 'Allen Institute for AI': 'Allen AI'}.get(o := meta[m]['creator_organization'], o),
                     'date': DATES.get(m) or meta[m]['release_date'], 'score': round(100 * sum(acc[m]) / 57, 1)} for m in models],

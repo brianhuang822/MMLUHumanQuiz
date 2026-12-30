@@ -14,7 +14,7 @@ const rich = s => maths(esc(s));
 const pctText = n => `${Math.round(n * 10) / 10}%`;
 
 // Raise this whenever data/q/ is rebuilt. Quizzes saved against older questions are then dropped instead of misgraded.
-const DATA = 2;
+const DATA = 3;
 
 let index, scores, challenge;
 let quiz = null; // { mode, seed, day?, target?, slot, questions, answers }
@@ -49,8 +49,8 @@ async function loadQuestions(mode, seed) {
     const file = `${p.s}-${Math.floor(p.i / index.shard)}`, n = p.i % index.shard;
     // The quiz still works if the explanations don't load.
     const [qs, whys] = await Promise.all([shard(`q/${file}`), shard(`why/${file}`).catch(() => [])]);
-    const [text, a, b, c, d, key, models] = qs[n], [haiku, why, keyWrong] = whys[n] ?? [];
-    return { ...p, text, options: [a, b, c, d], key, models, haiku, why, keyWrong };
+    const [text, a, b, c, d, key, models] = qs[n], [haiku, why, stronger] = whys[n] ?? [];
+    return { ...p, text, options: [a, b, c, d], key, models, haiku, why, stronger };
   }));
 }
 
@@ -189,8 +189,9 @@ function dissentNote(q) {
 }
 function whyNote(q) {
   if (!q.why) return '';
-  const by = q.haiku === q.key ? 'Explained by Claude Haiku 5.5, which got this right.' : `Claude Haiku 5.5 picked ${q.haiku}, so a stronger AI explained this one.`;
-  return `<div class="why"><p>${q.keyWrong ? '<b>The answer key looks wrong.</b> ' : ''}${rich(q.why)}</p><p class="small">${by} AI explanations can be wrong.</p></div>`;
+  const by = !q.stronger ? 'Explained by Claude Haiku 5.5, which got this right.' : q.haiku === q.key ? 'Claude Haiku 5.5 got this right, but a stronger AI explained it.'
+    : `Claude Haiku 5.5 picked ${q.haiku}, so a stronger AI explained this one.`;
+  return `<div class="why"><p>${rich(q.why)}</p><p class="small">${by} AI explanations can be wrong.</p></div>`;
 }
 const gotIt = q => [...q.models].filter(a => a === q.key).length;
 

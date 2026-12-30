@@ -11,8 +11,9 @@ It is a static site with no build step. GitHub Pages serves the repo as is.
 - `core.js` has the quiz logic: picking questions, scoring, "you beat model X", challenge links.
 - `app.js` has the page itself, and `style.css` the look.
 - `data/q/` has the questions with the right answer and every model's answer, 50 to a file.
+- `data/why/` has a short explanation for each of those questions, in the same order: `[Claude Haiku 5.5's blind answer, explanation]`. A third item means a stronger AI wrote it: `1`, or the right letter where MMLU's own key was wrong and `data/q/` has been corrected. All of it is AI-written and can't be downloaded again, so don't delete it.
 - `data/scores.json` has the full-exam averages for the chart. The page also asks Kaggle for models added since.
-- `tools/build_data.py` rebuilds `data/`. Its comments list which model runs and which wrong answer keys are left out, and why.
+- `tools/build_data.py` rebuilds `data/`. Its comments list which model runs and which wrong answer keys are left out, and why. It keeps the explanations and corrected keys.
 
 ## Run and test
 

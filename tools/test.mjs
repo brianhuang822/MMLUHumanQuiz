@@ -31,6 +31,24 @@ test('every question is complete, clean and answered by every model', () => {
   }
 });
 
+test('every question has an explanation, and corrected keys are in place', () => {
+  let n = 0, fixed = 0;
+  for (const s of index.subjects) for (let k = 0; k < Math.ceil(s.n / index.shard); k++) {
+    const qs = read(`q/${s.id}-${k}.json`), whys = read(`why/${s.id}-${k}.json`);
+    assert.equal(whys.length, qs.length, `${s.id}-${k}`);
+    whys.forEach(([haiku, why, by, ...more], i) => {
+      const at = `${s.id} #${k * index.shard + i}`;
+      assert.match(haiku, /^[A-D]$/, at);
+      assert.ok(why.length >= 15 && why.length <= 420 && why === why.trim() && /[.!?)”"]$/.test(why), `${at}: ${why}`);
+      assert.ok(!more.length && (by === undefined || by === 1 || by === qs[i][5]), at);
+      if (by === undefined) assert.equal(haiku, qs[i][5], `${at}: Haiku explained a question it got wrong`);
+      if (typeof by === 'string') { fixed++; assert.match(why, /\bcorrected (it|the key)\b/, at); }
+      n++;
+    });
+  }
+  assert.deepEqual([n, fixed], [index.subjects.reduce((t, s) => t + s.n, 0), index.fixed]);
+});
+
 test('stored answers reproduce the published HELM averages', () => {
   // The pool leaves out broken questions, so models land a little above their published score, never far from it.
   index.models.forEach((m, i) => {
@@ -105,7 +123,7 @@ test('dissent is flagged only when 15 of the 20 strongest models agree against t
 
 test('the numbers written into the page match the data', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), n = x => x.toLocaleString('en-CA');
-  for (const s of [`${index.flawed} questions`, `${index.wrong} more`, `${n(index.subjects.reduce((t, s) => t + s.v, 0))} questions`, `${index.models.length} models`]) assert.ok(html.includes(s), s);
+  for (const s of [`${index.flawed} questions`, `${index.wrong} more`, `${n(index.subjects.reduce((t, s) => t + s.v, 0))} questions`, `${index.models.length} models`, `all ${n(index.subjects.reduce((t, s) => t + s.n, 0))} questions`, `corrected ${index.fixed} answer keys`]) assert.ok(html.includes(s), s);
 });
 
 test('era, interval and share text', () => {
