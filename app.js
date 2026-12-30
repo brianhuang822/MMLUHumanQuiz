@@ -1,7 +1,7 @@
 import {
   LENGTH, EXPERT, CROWD, MODES, ROSTER, FAMOUS, subjectName, modeName, isMode, pick, count, standings, verdict, dissent, maths, era, interval,
   localDate, quizLink, readLink, shareText, newKaggleRows,
-} from './core.js?v=2'; // same number as in index.html
+} from './core.js?v=3'; // same number as in index.html
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -41,13 +41,16 @@ async function json(path) {
 }
 const shards = new Map();
 function shard(name) {
-  if (!shards.has(name)) shards.set(name, json(`data/q/${name}.json?v=${DATA}`).catch(e => { shards.delete(name); throw e; }));
+  if (!shards.has(name)) shards.set(name, json(`data/${name}.json?v=${DATA}`).catch(e => { shards.delete(name); throw e; }));
   return shards.get(name);
 }
 async function loadQuestions(mode, seed) {
   return Promise.all(pick(index, mode, seed).map(async p => {
-    const [text, a, b, c, d, key, models] = (await shard(`${p.s}-${Math.floor(p.i / index.shard)}`))[p.i % index.shard];
-    return { ...p, text, options: [a, b, c, d], key, models };
+    const file = `${p.s}-${Math.floor(p.i / index.shard)}`, n = p.i % index.shard;
+    // The quiz still works if the explanations don't load.
+    const [qs, whys] = await Promise.all([shard(`q/${file}`), shard(`why/${file}`).catch(() => [])]);
+    const [text, a, b, c, d, key, models] = qs[n], [haiku, why, keyWrong] = whys[n] ?? [];
+    return { ...p, text, options: [a, b, c, d], key, models, haiku, why, keyWrong };
   }));
 }
 
@@ -184,6 +187,11 @@ function dissentNote(q) {
   const d = dissent(q);
   return d ? `<p class="small">${d.n} of the 20 strongest models picked ${d.letter} instead. Either they share a blind spot or the answer key is wrong.</p>` : '';
 }
+function whyNote(q) {
+  if (!q.why) return '';
+  const by = q.haiku === q.key ? 'Explained by Claude Haiku 5.5, which got this right.' : `Claude Haiku 5.5 picked ${q.haiku}, so a stronger AI explained this one.`;
+  return `<div class="why"><p>${q.keyWrong ? '<b>The answer key looks wrong.</b> ' : ''}${rich(q.why)}</p><p class="small">${by} AI explanations can be wrong.</p></div>`;
+}
 const gotIt = q => [...q.models].filter(a => a === q.key).length;
 
 function dispute(q) {
@@ -210,6 +218,7 @@ function answer(letter) {
   const right = letter === q.key, n = gotIt(q), all = index.models.length;
   $('feedback').innerHTML = `<div class="fb">
     <p><strong>${right ? 'Correct.' : `Not quite, it’s ${q.key}.`}</strong> ${n} of ${all} AI models got this one.</p>
+    ${whyNote(q)}
     ${modelsOn(q)}
     ${dissentNote(q)}
     ${q.checked ? '' : '<p class="small">Reviewers haven’t checked this question’s answer key.</p>'}
@@ -302,7 +311,7 @@ function review(q, i, a) {
     <ol>${q.options.map((o, k) => {
       const l = 'ABCD'[k];
       return `<li>${l}. ${rich(o)}${l === q.key ? ' <span class="ok">✓ right answer</span>' : l === a ? ' <span class="no">✗ your pick</span>' : ''}</li>`;
-    }).join('')}</ol>${modelsOn(q)}${dissentNote(q)}
+    }).join('')}</ol>${whyNote(q)}${modelsOn(q)}${dissentNote(q)}
     <a class="small" href="${esc(dispute(q))}" target="_blank" rel="noopener">Dispute this answer</a></div></details>`;
 }
 

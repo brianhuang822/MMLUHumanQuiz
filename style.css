@@ -130,6 +130,7 @@ sup, sub { font-size: .72em; line-height: 0; }
 }
 .fb { margin-top: 20px; padding: 18px; background: var(--tint); border-radius: 14px; display: grid; gap: 14px; }
 .fb strong { font-size: 1.1rem; }
+.why { border-left: 4px solid var(--form); padding-left: 14px; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .models { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 18px; padding: 0; list-style: none; margin: 0; font-size: .92rem; }
 .models li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .ok { color: var(--good); font-weight: 700; white-space: nowrap; }

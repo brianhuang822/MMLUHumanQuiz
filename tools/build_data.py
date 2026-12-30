@@ -8,7 +8,7 @@
 Changing the order or number of questions changes which 20 questions an existing
 challenge link points to.
 """
-import argparse, collections, concurrent.futures as cf, csv, datetime, gzip, io, json, os, re, shutil, time
+import argparse, collections, concurrent.futures as cf, csv, datetime, glob, gzip, io, json, os, re, shutil, time
 import urllib.parse, urllib.request, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -182,13 +182,24 @@ def delatex(t):
 
 def unscramble(t):
     """Repairs punctuation that was decoded with the wrong character set before MMLU was published."""
+    t = re.sub('‚Ä.', lambda m: m[0].encode('mac_roman').decode('utf-8'), t).replace('‚', ',').replace('Â½', '½')
     t = t.replace('\x89ÛÏ', '“').replace('\x89Û\x9d', '”').replace('Â§', '§').replace('\x80¢', '•').replace('&…', '…')
     t = re.sub(r' ?\x80([\x93\x94])( ?)', lambda m: ('–' if m[1] == '\x93' else '—').join([m[2]] * 2), t)
     t = re.sub(r' ?\x80\x98(?=s\b)', '’', t).replace('\x80\x98', '‘').replace('\x80\x99', '’').replace('\x80\x83', ' ')
     return re.sub(r'\x85\.*', '…', t).replace('"\x9d', '"')
 
 
+# Text that a spreadsheet or a lost symbol font damaged before MMLU was published, with what it should say.
+REPAIRS = {
+    '10:00 PM': '10 μm', '100 Pm': '100 μm', '2:00 AM': '2 A', '4:00 AM': '4 A', 'TRUE': 'true', 'FALSE': 'false', '#NAME?': '[The text of this option was lost]',
+    'CBR – CDR 5 2.': 'CBR – CDR = 2.', 'Births 1 immigration 5 deaths 1 emigration.': 'Births + immigration = deaths + emigration.', 'Total fertility 5 3.': 'Total fertility = 3.',
+}
+MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
+
+
 def clean(t):
+    t = REPAIRS.get(t.strip(), t)
+    t = re.sub(r'^(\d|1[0-2])-([A-Z][a-z]{2})$', lambda m: f'{MONTHS.index(m[2]) + 1}/{m[1]}', t.strip())  # 3/7 saved as 7-Mar
     t = unscramble(t)
     t = t.replace('Ã©', 'é').replace('Ã§', 'e').replace('&epsiv;', 'ε').replace('<p>', '⟨p⟩')
     t = delatex(t.replace('\r\n', '\n').strip())
@@ -244,8 +255,19 @@ def write(path, obj):
         json.dump(obj, f, ensure_ascii=False, separators=(',', ':'))
 
 
+def explanations():
+    """data/why/ holds one [Haiku 5.5's answer, explanation] row per question, plus a 1 if the answer key looks wrong.
+    They were written once, by AI, and can't be downloaded again, so a rebuild carries them over by question text."""
+    out = {}
+    for f in glob.glob(os.path.join(ROOT, 'data', 'why', '*.json')):
+        with open(f, encoding='utf-8') as why, open(f.replace(os.sep + 'why' + os.sep, os.sep + 'q' + os.sep), encoding='utf-8') as q:
+            out |= {norm(*r[:5]): w for r, w in zip(json.load(q), json.load(why), strict=True)}
+    return out
+
+
 def build_questions(cache):
     subjects, preds, meta = helm(cache)
+    why = explanations()
     acc = collections.defaultdict(list)
     for (s, m), p in preds.items():
         key = {i['id']: 'ABCD'[[bool(r['tags']) for r in i['references']].index(True)] for i in subjects[s]}
@@ -254,7 +276,8 @@ def build_questions(cache):
     models = sorted(acc, key=lambda m: (-sum(acc[m]) / 57, m))
     assert all(len(v) == 57 for v in acc.values())
 
-    shutil.rmtree(os.path.join(ROOT, 'data', 'q'), ignore_errors=True)
+    for d in ('q', 'why'):
+        shutil.rmtree(os.path.join(ROOT, 'data', d), ignore_errors=True)
     index, tally = [], collections.Counter()
     for s in sorted(subjects):
         labels, seen, ok, rest = redux(cache, s), set(), [], []
@@ -288,6 +311,8 @@ def build_questions(cache):
         qs = ok + rest  # checked questions first, so index < v means "checked by MMLU-Redux"
         for n in range(0, len(qs), SHARD):
             write(f'q/{s}-{n // SHARD}.json', qs[n:n + SHARD])
+            write(f'why/{s}-{n // SHARD}.json', [why.get(norm(*r[:5]), ['', '']) for r in qs[n:n + SHARD]])
+        tally['no explanation'] += sum(norm(*r[:5]) not in why for r in qs)
         level = next((l for l in ('high_school', 'college', 'professional') if s.startswith(l)), '')
         index.append({'id': s, 'group': GROUP[s], 'level': 'high_school' if s.startswith('elementary') else level, 'n': len(qs), 'v': len(ok)})
         tally['kept'] += len(qs)
